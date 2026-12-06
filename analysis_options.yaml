@@ -25,3 +25,5 @@ linter:
     sort_pub_dependencies: false
     # Fires on standard `const ClassName({super.key})` constructors — noise here.
     unnecessary_type_name_in_constructor: false
+    # We use a `select()` method for intent-revealing mode changes.
+    use_setters_to_change_properties: false

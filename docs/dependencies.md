@@ -9,7 +9,8 @@ reason.** Each package below earns its place. Versions are pinned in
 | Package | Purpose | Why |
 | --- | --- | --- |
 | `flutter` / `dart` | Framework / language | Required. |
-| `maplibre` | Map rendering | Primary engine; 3D extrusions, offline, no key. See [ADR 0001](mapping-decision.md). |
+| `maplibre` | Map rendering (plain 3D) | Primary vector engine; 3D extrusions, offline, no key. See [ADR 0001](mapping-decision.md). |
+| `webview_flutter` | Photorealistic 3D + Street View host | Hosts Google Maps JS API (`Map3DElement`) for photorealistic 3D + Street View. See [ADR 0002](mapping-decision.md). |
 | `flutter_riverpod` | State management | Compile-safe, testable, no context coupling. |
 | `get_it` | Service locator (minimal) | For non-widget long-lived services only. |
 | `go_router` | Routing | Declarative, deep-link friendly. |
@@ -54,7 +55,9 @@ reason.** Each package below earns its place. Versions are pinned in
   current needs; Riverpod covers it.
 - Multiple mapping SDKs up front — one engine behind `MapEngine`; add others
   only when needed.
-- WebView-based maps — poor performance and identity control.
+- WebView-based maps *for the plain/2D view* — the plain 3D view stays native
+  MapLibre. WebView is used **only** for the Google photorealistic engine, where
+  no native Flutter option exists (see [ADR 0002](mapping-decision.md)).
 
 ## External Services & Licensing
 
@@ -63,6 +66,7 @@ reason.** Each package below earns its place. Versions are pinned in
 | MapLibre GL Native | Renderer | BSD-3-Clause, free. |
 | Vector basemap (e.g. OpenFreeMap / Protomaps PMTiles) | Map data | Open data (check each: ODbL/CC0); self-hostable. |
 | Mapbox (optional fallback) | Alt renderer | Commercial; free tier then usage billing. |
+| Google Maps Platform | Photorealistic 3D + Street View | **Paid; API key + billing required.** Map Tiles API + Maps JavaScript API + Street View Static API. Free monthly credit, then usage billing. |
 | Geocoding / search | Places | TBD — prefer open (Photon/Nominatim) with caching; document ODbL attribution. |
 
 > **No API keys or credentials are committed.** Keys are injected at build/run

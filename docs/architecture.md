@@ -99,9 +99,12 @@ abstract class MapEngine {
 }
 ```
 
-- `MapLibreMapEngine` (primary) implements this over the `maplibre` package.
+- `MapLibreMapEngine` (plain 3D vector) and `GoogleMapsWebEngine`
+  (photorealistic 3D + Street View via a WebView) both implement this interface.
 - A future `MapboxMapEngine`, `GoogleMapEngine`, or custom renderer implements
   the same interface and is swapped at the composition root via DI.
+- Street View is a separate `StreetViewSupport` capability so engines without it
+  (the plain 3D view) stay clean.
 - Domain types (`CameraTarget`, `MapStyleSpec`, `MapLayer`, `TerrainSpec`) are
   plain Dart, mapped to/from engine-specific types in `data/`.
 

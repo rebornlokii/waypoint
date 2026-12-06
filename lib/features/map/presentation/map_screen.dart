@@ -8,31 +8,42 @@ import 'package:waypoint/core/theme/app_theme.dart';
 import 'package:waypoint/features/map/application/map_providers.dart';
 import 'package:waypoint/features/map/data/maplibre_map_engine.dart';
 import 'package:waypoint/features/map/domain/map_engine.dart';
+import 'package:waypoint/features/map/domain/map_mode.dart';
+import 'package:waypoint/features/map/presentation/google_maps_surface.dart';
 
-/// The central WAYPOINT experience: a full-bleed, immersive map.
+/// The central WAYPOINT experience: a full-bleed, immersive 3D map.
 ///
-/// Phase 0 goal ("hello map"): render a styled MapLibre basemap with a minimal,
-/// distinctive overlay. Camera controls are wired through the [MapEngine] seam.
+/// Two switchable 3D modes:
+/// - [MapMode.photorealistic]: Google photorealistic 3D + Street View.
+/// - [MapMode.plain3d]: clean MapLibre vector 3D (buildings + hillshade).
 ///
 /// [mapBuilder] lets tests (and future engines) supply the map surface without
-/// instantiating a real platform map.
+/// instantiating a real platform map / WebView.
 class MapScreen extends ConsumerWidget {
   const MapScreen({super.key, this.mapBuilder});
 
-  /// Builds the map surface. Defaults to a real MapLibre map.
+  /// Builds the map surface. Defaults to the mode-appropriate engine surface.
   final Widget Function(BuildContext context, WidgetRef ref)? mapBuilder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final engine = ref.watch(mapEngineProvider);
+    final mode = ref.watch(mapModeProvider);
+    final canUsePhotorealistic = AppConfig.googleMapsApiKey.isNotEmpty;
+
+    final surface =
+        mapBuilder?.call(context, ref) ??
+        switch (mode) {
+          MapMode.photorealistic when canUsePhotorealistic =>
+            const GoogleMapsSurface(),
+          _ => const _MapLibreSurface(),
+        };
 
     return Scaffold(
       body: Stack(
         children: <Widget>[
           // The map fills the screen; everything else floats above it.
-          Positioned.fill(
-            child: mapBuilder?.call(context, ref) ?? _MapLibreSurface(),
-          ),
+          Positioned.fill(child: surface),
 
           // Brand / title overlay.
           const SafeArea(
@@ -41,6 +52,18 @@ class MapScreen extends ConsumerWidget {
               child: Align(alignment: Alignment.topLeft, child: _BrandChip()),
             ),
           ),
+
+          // Mode toggle (only when photorealistic is available).
+          if (canUsePhotorealistic)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: _ModeToggle(mode: mode),
+                ),
+              ),
+            ),
 
           // Recenter / animate control (only when the engine is ready).
           if (engine != null)
@@ -55,9 +78,10 @@ class MapScreen extends ConsumerWidget {
   }
 }
 
-/// The real MapLibre-backed map surface (excluded from widget tests via
-/// [MapScreen.mapBuilder]).
+/// The real MapLibre-backed plain 3D surface (no API key required).
 class _MapLibreSurface extends ConsumerWidget {
+  const _MapLibreSurface();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MapLibreMap(
@@ -108,6 +132,50 @@ class _BrandChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ModeToggle extends ConsumerWidget {
+  const _ModeToggle({required this.mode});
+
+  final MapMode mode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Material(
+      color: AppColors.paper.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () {
+          final next = switch (mode) {
+            MapMode.photorealistic => MapMode.plain3d,
+            MapMode.plain3d => MapMode.photorealistic,
+          };
+          ref.read(mapModeProvider.notifier).select(next);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.layers, color: AppColors.primary, size: 18),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                mode.label,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

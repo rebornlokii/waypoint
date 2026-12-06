@@ -1,59 +1,67 @@
-# ADR 0001 — Mapping Engine: MapLibre (new `maplibre` package)
+# ADR 0002 — Photorealistic 3D + Street View via Google Maps JS API (WebView)
 
 - **Status:** Accepted (Phase 0)
 - **Date:** 2026-12-06
-- **Deciders:** WAYPOINT architecture (lead)
+- **Supersedes:** the single-engine assumption of [ADR 0001](mapping-decision.md)
+  (MapLibre is retained as the **plain 3D** engine, not the only engine).
 
 ## Context
 
-WAYPOINT needs an immersive, beautiful, extensible map with a path to 3D
-terrain and 3D buildings, custom styles, offline, global coverage, and a
-sustainable open-source license/cost. The engine is the highest-risk dependency
-and must not lock the whole app in. Full evaluation:
-[mapping-engines.md](mapping-engines.md).
+WAYPOINT wants an immersive **photorealistic 3D** view (Google-style 3D tiles),
+**Street View**, and the ability to **overlay custom info** — on Android & iOS
+from one codebase. No native Flutter plugin renders Google's photorealistic 3D
+tiles. Research ([mapping-engines.md](mapping-engines.md)) shows Google's 3D is
+delivered as **OGC 3D Tiles** (Map Tiles API, ~49 countries / 2,500+ cities),
+renderable by CesiumJS, deck.gl, or Google's own `Map3DElement`
+(Maps JS API `maps3d`).
 
 ## Decision
 
-Adopt **MapLibre GL Native via the new Dart-first `maplibre` Flutter package**
-as the primary rendering engine, isolated behind the domain-level `MapEngine`
-interface (see [architecture.md](architecture.md#4-mapping-abstraction-critical-seam)).
+Add a **second engine** behind the existing `MapEngine` seam:
 
-Tile/style data will come from a **provider-agnostic source** (initially a
-free/global vector basemap such as OpenFreeMap/Propmaps PMTiles, with the
-option to self-host). No API key is required by the engine itself.
+- **`GoogleMapsWebEngine`** — a `webview_flutter` WebView running the Google
+  Maps JS API. Uses `Map3DElement` (photorealistic 3D, `HYBRID` mode),
+  `Marker3DInteractiveElement` + `PopoverElement` (custom info overlays), and
+  `StreetViewPanorama` (Street View). A Flutter↔JS bridge
+  (`assets/map/waypoint_map.html`) carries camera, markers, and events.
+- **`MapLibreMapEngine`** — retained as the **plain 3D** vector view
+  (3D buildings + hillshade, custom WAYPOINT style). No API key required.
+
+A `MapMode` toggle switches between **Photorealistic** and **3D**. The mode
+defaults to photorealistic when a Google API key is configured, otherwise plain
+3D, so the app always runs.
 
 ## Rationale
 
-- **Open & sustainable:** BSD-3-Clause, no per-load billing, self-hostable —
-  aligns with the open-source, long-term-platform goal.
-- **Best Flutter integration:** renders into the widget tree (Texture), typed
-  declarative styles, synchronous camera reads, desktop-capable.
-- **3D path:** 3D building extrusions and hillshade today; 3D terrain landing
-  on the terrain branch — and a clean swap to Mapbox behind `MapEngine` if
-  needed.
-- **Distinct identity:** full control of the style spec enables WAYPOINT's own
-  cartographic look, unlike Google's fixed data.
-- **Provider freedom:** any MapLibre/Mapbox-compatible style, any tile source.
+- **Only single-codebase path** to photorealistic 3D + Street View + custom
+  overlays on both platforms with one key.
+- **Custom identity preserved:** WAYPOINT's branding, markers, popovers, and UI
+  chrome live in Flutter and in our own marker/popover styling — not a clone.
+- **Graceful degradation:** no key → plain 3D, still fully usable.
+- **Isolation:** all Google/JS specifics are confined to the engine + HTML
+  asset; the rest of the app depends only on `MapEngine`.
 
 ## Consequences
 
-- **Positive:** zero engine fees, no vendor lock-in, self-hostable, strong
-  identity, future 3D via the same seam.
-- **Negative / accepted:** true 3D terrain is not yet stable in the Flutter
-  package; we accept a phased 3D rollout and keep Mapbox as a drop-in fallback.
-- **Mitigations:** `MapEngine` abstraction; terrain feature flagged; tile
-  provider documented and swappable; offline regions on mobile only.
+- **Requires** a Google Cloud project with billing and an API key (Map Tiles
+  API + Maps JavaScript API + Street View Static API). Logged as R13.
+- **WebView** rendering (not native) — good for 3D tiles, but not as fast as a
+  native SDK; acceptable for now, revisit if perf demands.
+- **Coverage** of photorealistic 3D is limited (~49 countries / 2,500+ cities);
+  elsewhere the plain 3D / 2D view is used.
+- **Attribution & ToS:** Google requires on-screen attribution; the HTML keeps
+  credits visible.
 
 ## Alternatives Considered
 
-- **Mapbox** — best 3D today, but paid, token-gated, and platform-view bound.
-  Kept as a fallback implementation behind `MapEngine`.
-- **Google Maps** — rejected: no 3D, no offline, weakest identity control.
-- **flutter_map** — rejected as primary: canvas-rendered, no 3D.
-- **maplibre_gl (legacy)** — fallback only; superseded by `maplibre`.
+- **Mapbox** — great 3D, but no Google photorealistic tiles and no Street View.
+- **Google native Maps SDK (Android/iOS)** — photorealistic 3D is limited and
+  not exposed by `google_maps_flutter`; no Street View; needs platform channels.
+- **CesiumJS / deck.gl in WebView** — viable for 3D tiles but no built-in Street
+  View and heavier; Google's `Map3DElement` gives 3D + Street View together.
 
 ## Follow-ups
 
-- Track `maplibre` terrain-3d stabilization; upgrade when released.
-- Validate chosen vector basemap license/attribution.
-- Add `MapboxMapEngine` behind the interface when 3D terrain is required.
+- Add a "Street View" entry point wired to `StreetViewSupport`.
+- Replace the approximate zoom↔range mapping with a projection-accurate one.
+- Add `MapboxMapEngine` behind the seam only if a non-Google 3D option is needed.

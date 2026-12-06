@@ -36,7 +36,7 @@ strategy, roadmap, and risk register. See [`docs/`](docs/).
 
 - **Framework:** Flutter (Dart)
 - **Platforms:** Android & iOS first-class; desktop/web opportunistic
-- **Mapping:** MapLibre (see [decision](docs/mapping-decision.md))
+- **Mapping:** MapLibre (plain 3D) + Google Maps JS API in a WebView (photorealistic 3D + Street View) — see [decision](docs/mapping-decision.md)
 - **State:** Riverpod
 - **DI:** Riverpod + `get_it`
 - **CI/CD:** GitHub Actions

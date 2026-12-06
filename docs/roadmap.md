@@ -9,15 +9,18 @@ establishes the foundation; feature work follows.
       strategy, roadmap, risks.
 - [x] Repo scaffold: Flutter project structure, linting, CI workflows, license,
       contributing, templates.
-- [ ] Local `flutter analyze` + `flutter test` green (via CI).
-- [ ] "Hello map" screen renders a styled MapLibre basemap on Android/iOS.
+- [x] Local `flutter analyze` + `flutter test` green (via CI).
+- [x] "Hello map" screen renders a styled MapLibre basemap on Android/iOS.
+- [x] Dual 3D modes behind `MapEngine`: plain MapLibre 3D + Google photorealistic
+      (WebView) with Street View; `MapMode` toggle; no-key fallback to plain 3D.
 
 ## Phase 1 — Map Core
 
-- `MapEngine` interface + `MapLibreMapEngine` implementation.
+- `MapEngine` interface + `MapLibreMapEngine` (plain 3D) + `GoogleMapsWebEngine`
+  (photorealistic + Street View) implementations.
 - Custom WAYPOINT map style (distinct identity), camera gestures, zoom/rotate.
-- User location + "recenter" + compass.
-- 2D layers toggle scaffolding.
+- User location + "recenter" + compass; Street View entry point.
+- 2D layers toggle scaffolding; wire custom info overlays/markers.
 - Performance budget & golden tests for style.
 
 ## Phase 2 — Discovery

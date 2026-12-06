@@ -16,6 +16,8 @@ A living register. Each risk has a mitigation and an owner trigger.
 | R10 | **License compliance of data/styles** | Medium | Low | Track and document every external dataset/style license; attribution built into UI. |
 | R11 | **CI minutes / build time** | Low | Medium | Cache pub + Gradle; only build APK/IPA on tags/manual; analyze+test on PRs. |
 | R12 | **Local env constraints (low-power machines)** | Low | High | Local = authoring only; CI = builds; keep local steps to `analyze`/targeted `test`. |
+| R13 | **Google Maps key + billing required for photorealistic 3D** | High | High | App falls back to plain MapLibre 3D when no key; document required APIs + attribution; keep key out of VCS. |
+| R14 | **WebView (not native) performance for 3D tiles** | Medium | Medium | Confine WebView to photorealistic mode; plain 3D is native; profile on low-end devices; revisit native SDK if needed. |
 
 ## Limitations (current)
 

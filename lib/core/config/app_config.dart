@@ -19,6 +19,13 @@ abstract final class AppConfig {
     'MAPBOX_ACCESS_TOKEN',
   );
 
+  /// Google Maps API key (Photorealistic 3D + Street View). When empty, the app
+  /// falls back to the plain MapLibre 3D view. Enable the "Map Tiles API",
+  /// "Maps JavaScript API", and "Street View Static API" for this key.
+  static const String googleMapsApiKey = String.fromEnvironment(
+    'GOOGLE_MAPS_API_KEY',
+  );
+
   /// Optional geocoder/search API key (open geocoders need none).
   static const String geocoderApiKey = String.fromEnvironment(
     'GEOCODER_API_KEY',

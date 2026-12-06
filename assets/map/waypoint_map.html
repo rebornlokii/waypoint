@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #0e7c7b; overflow: hidden; }
+    #map, #streetview { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #streetview { display: none; }
+    /* Minimal loading state; the Flutter overlay carries the real branding. */
+    #loading {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #f5f1e8; font: 600 15px system-ui, sans-serif; letter-spacing: 0.5px; background: #0e7c7b;
+      transition: opacity .4s ease; z-index: 5;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    .gmp-compass, .gmp-map-3d button { /* keep default controls usable */ }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="streetview"></div>
+  <div id="loading">Loading WAYPOINT…</div>
+
+  <script>
+    // ---- Bridge: JS -> Flutter (channel "Waypoint") ----
+    function toFlutter(event, payload) {
+      try {
+        if (window.Waypoint && Waypoint.postMessage) {
+          Waypoint.postMessage(JSON.stringify({ event: event, payload: payload || {} }));
+        }
+      } catch (e) { /* noop */ }
+    }
+
+    // ---- Bridge: Flutter -> JS (window.waypointCommand) ----
+    let map3D = null;
+    let streetView = null;
+    let markers = {};          // id -> Marker3DInteractiveElement
+    let markerData = {};       // id -> { id, lat, lng, label }
+    let lastCamera = null;
+
+    function setCamera(center, range, heading, tilt, animate) {
+      if (!map3D) return;
+      map3D.center = { lat: center.lat, lng: center.lng, altitude: center.altitude || 300 };
+      if (range != null) map3D.range = range;
+      if (heading != null) map3D.heading = heading;
+      if (tilt != null) map3D.tilt = tilt;
+      if (animate && map3D.flyTo) {
+        try { map3D.flyTo({ center: map3D.center, range: map3D.range, heading: map3D.heading, tilt: map3D.tilt }); } catch (e) {}
+      }
+    }
+
+    async function addMarker(m) {
+      const { Marker3DInteractiveElement, PopoverElement } = await google.maps.importLibrary("maps3d");
+      const marker = new Marker3DInteractiveElement({
+        position: { lat: m.lat, lng: m.lng, altitude: m.altitude || 20 },
+        altitudeMode: "ABSOLUTE",
+        label: m.label || "",
+        title: m.label || "",
+      });
+      marker.addEventListener("gmp-click", () => {
+        // Custom info popover — this is where WAYPOINT injects its own data.
+        const pop = new PopoverElement({
+          position: { lat: m.lat, lng: m.lng, altitude: (m.altitude || 20) + 5 },
+          altitudeMode: "ABSOLUTE",
+        });
+        const card = document.createElement("div");
+        card.style.cssText = "font:600 13px system-ui;color:#1b1b1e;padding:6px 10px;";
+        card.textContent = m.label || m.id;
+        pop.appendChild(card);
+        map3D.appendChild(pop);
+        setTimeout(() => pop.remove(), 4000);
+        toFlutter("markerClicked", { id: m.id });
+      });
+      map3D.appendChild(marker);
+      markers[m.id] = marker;
+      markerData[m.id] = m;
+    }
+
+    async function openStreetView(lat, lng) {
+      const { StreetViewPanorama } = await google.maps.importLibrary("streetview");
+      const container = document.getElementById("streetview");
+      container.style.display = "block";
+      document.getElementById("map").style.display = "none";
+      if (!streetView) {
+        streetView = new StreetViewPanorama(container, {
+          position: { lat: lat, lng: lng },
+          pov: { heading: 0, pitch: 0 },
+          zoom: 1,
+          disableDefaultUI: true,
+          addressControl: false,
+          showCloseControl: false,
+        });
+      } else {
+        streetView.setPosition({ lat: lat, lng: lng });
+        streetView.setVisible(true);
+      }
+      toFlutter("streetViewOpened", { lat: lat, lng: lng });
+    }
+
+    function closeStreetView() {
+      if (streetView) streetView.setVisible(false);
+      const container = document.getElementById("streetview");
+      container.style.display = "none";
+      document.getElementById("map").style.display = "block";
+      toFlutter("streetViewClosed", {});
+    }
+
+    window.waypointCommand = async function (json) {
+      let cmd;
+      try { cmd = JSON.parse(json); } catch (e) { return; }
+      switch (cmd.type) {
+        case "init": {
+          const apiKey = cmd.apiKey;
+          const center = cmd.center || { lat: 40.7128, lng: -74.0060 };
+          const mode = cmd.mode || "HYBRID";
+          const s = document.createElement("script");
+          s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) +
+                  "&v=beta&libraries=maps3d,streetview,marker&loading=async&callback=__waypointInit";
+          window.__waypointInit = async () => {
+            try {
+              const { Map3DElement } = await google.maps.importLibrary("maps3d");
+              map3D = new Map3DElement({
+                mode: mode,
+                center: { lat: center.lat, lng: center.lng, altitude: center.altitude || 400 },
+                range: cmd.range || 2000,
+                tilt: cmd.tilt != null ? cmd.tilt : 60,
+                heading: cmd.heading || 0,
+              });
+              document.getElementById("map").appendChild(map3D);
+              map3D.addEventListener("camerachange", () => {
+                const c = map3D.center;
+                lastCamera = { lat: c.lat, lng: c.lng, altitude: c.altitude, range: map3D.range, heading: map3D.heading, tilt: map3D.tilt };
+                toFlutter("cameraChanged", lastCamera);
+              });
+              document.getElementById("loading").classList.add("hidden");
+              toFlutter("ready", {});
+            } catch (err) {
+              toFlutter("error", { message: String(err) });
+            }
+          };
+          document.head.appendChild(s);
+          break;
+        }
+        case "moveCamera": setCamera(cmd.center, cmd.range, cmd.heading, cmd.tilt, !!cmd.animate); break;
+        case "addMarker": await addMarker(cmd.marker); break;
+        case "clearMarkers":
+          Object.values(markers).forEach((mk) => mk.remove());
+          markers = {}; markerData = {}; break;
+        case "openStreetView": await openStreetView(cmd.lat, cmd.lng); break;
+        case "closeStreetView": closeStreetView(); break;
+        default: break;
+      }
+    };
+
+    // Tell Flutter the bridge script is installed (the WebView is alive).
+    toFlutter("bridgeReady", {});
+  </script>
+</body>
+</html>
