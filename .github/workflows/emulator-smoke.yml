@@ -54,6 +54,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Install emulator system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse0 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxcursor1 libgl1
+          sudo apt-get install -y libasound2t64 libgtk-3-0t64 || \
+            sudo apt-get install -y libasound2 libgtk-3-0 || true
+
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
