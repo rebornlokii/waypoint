@@ -58,11 +58,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libpulse0 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxcursor1 libgl1
+          sudo apt-get install -y libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 || true
           sudo apt-get install -y libasound2t64 libgtk-3-0t64 || \
             sudo apt-get install -y libasound2 libgtk-3-0 || true
 
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QT_QPA_PLATFORM: offscreen
         with:
           api-level: 34
           target: google_apis
@@ -71,7 +75,7 @@ jobs:
           avd-name: waypoint
           disk-size: 4G
           heap-size: 512M
-          emulator-options: -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -noaudio -no-boot-anim -no-window -gpu swiftshader_indirect
           disable-animations: true
           script: flutter test integration_test/smoke_test.dart -d emulator-5554 --reporter expanded
 
