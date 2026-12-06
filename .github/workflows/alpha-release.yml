@@ -48,7 +48,7 @@ jobs:
           [ "$CODE" = "$BASE" ] && CODE=1
           ALPHA_NAME="${NAME}-alpha.${{ github.run_number }}"
           # Keeps version codes ordered across stable bumps so alpha updates install.
-          ALPHA_CODE=$(( CODE * 100000 + ${{ github.run_number} }} ))
+          ALPHA_CODE=$(( CODE * 100000 + ${{ github.run_number }} ))
           echo "name=$ALPHA_NAME" >> "$GITHUB_OUTPUT"
           echo "code=$ALPHA_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=v$ALPHA_NAME" >> "$GITHUB_OUTPUT"
