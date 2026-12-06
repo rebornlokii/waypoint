@@ -1,0 +1,118 @@
+name: Alpha Release
+
+on:
+  push:
+    branches:
+      - main
+    # Docs-only and CI-only merges shouldn't ship a new alpha. Use the manual
+    # trigger below to build one from a workflow change when needed.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "assets/**"
+      - "LICENSE"
+      - ".github/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alpha-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      # SHA-256 repo: actions/checkout fetches by commit SHA, which GitHub
+      # rejects ("couldn't find remote ref"). Clone by ref name instead.
+      - name: Checkout (SHA-256 safe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Compute alpha version
+        id: version
+        run: |
+          BASE="$(grep '^version:' pubspec.yaml | head -1 | sed 's/version:[[:space:]]*//')"
+          NAME="${BASE%%+*}"
+          CODE="${BASE##*+}"
+          [ "$CODE" = "$BASE" ] && CODE=1
+          ALPHA_NAME="${NAME}-alpha.${{ github.run_number }}"
+          # Keeps version codes ordered across stable bumps so alpha updates install.
+          ALPHA_CODE=$(( CODE * 100000 + ${{ github.run_number} }} ))
+          echo "name=$ALPHA_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$ALPHA_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$ALPHA_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Shared CI keystore from secrets so every build signs with the same stable
+      # key and installs over each other. Without secrets, fall back to a
+      # throwaway keystore with a random one-off password.
+      - name: Set up CI keystore
+        env:
+          CI_KEYSTORE_B64: ${{ secrets.CI_KEYSTORE_B64 }}
+          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$CI_KEYSTORE_B64" ] && [ -n "$CI_KEYSTORE_PASSWORD" ]; then
+            KEYSTORE_PASSWORD="$CI_KEYSTORE_PASSWORD"
+            printf '%s' "$CI_KEYSTORE_B64" | base64 -d > android/app/waypoint-ci.jks
+          else
+            KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkey -v -keystore android/app/waypoint-ci.jks -alias waypoint-ci-key -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -dname "CN=WAYPOINT CI Throwaway, OU=Dev, O=WAYPOINT, L=World, S=World, C=US"
+          fi
+          {
+            echo "storeFile=waypoint-ci.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=waypoint-ci-key"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+
+      - name: Build alpha release APK
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+        run: >
+          flutter build apk --release
+          --dart-define=GOOGLE_MAPS_API_KEY="${GOOGLE_MAPS_API_KEY}"
+          --dart-define=MAP_STYLE_URL="${MAP_STYLE_URL}"
+          --build-name=${{ steps.version.outputs.name }}
+          --build-number=${{ steps.version.outputs.code }}
+
+      - name: Verify and rename APK
+        run: |
+          BUILD_TOOLS_VERSION="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir -p release-apks
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "release-apks/WAYPOINT-${{ steps.version.outputs.name }}.apk"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose \
+            "release-apks/WAYPOINT-${{ steps.version.outputs.name }}.apk"
+
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ steps.version.outputs.tag }}"
+          --prerelease
+          --generate-notes
+          --title "WAYPOINT ${{ steps.version.outputs.name }}"
+          release-apks/*.apk

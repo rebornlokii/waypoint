@@ -30,14 +30,25 @@
 
 ## Build & CI/CD (GitHub Actions)
 
-Workflows in `.github/workflows/`:
+Workflows in `.github/workflows/` (mirroring the MaterialMusic infra):
 
 | Workflow | Trigger | Job |
 | --- | --- | --- |
-| `ci.yml` | PR / push | `flutter pub get`, `dart format --set-exit-if-changed`, `flutter analyze`, `flutter test` (unit + widget). |
-| `build-android.yml` | tag / manual | Build debug + release APK (unsigned for PRs, signed on tags via secrets). |
-| `build-ios.yml` | tag / manual | Build `.app`/IPA (macOS runner, requires signing secrets). |
-| `release.yml` | tag `v*` | Create GitHub Release with artifacts + changelog. |
+| `pr-build.yml` | PR / manual | `dart format` check, `flutter analyze`, `flutter test`, signed release APK, artifact + install summary. |
+| `alpha-release.yml` | push to `main` / manual | Compute alpha version, signed APK, `gh release create --prerelease`. |
+| `nightly-apk.yml` | nightly cron / manual | Skips when `main` hasn't moved; signed nightly APK artifact. |
+| `emulator-smoke.yml` | PR / push / manual | Boots an Android emulator and runs the on-device smoke test. |
+| `build-ios.yml` | tag / manual | Unsigned iOS build (macOS runner). |
+| `claude.yml` | issue/PR comments | Claude Code action. |
+
+**Signing:** a shared CI keystore lives in the `CI_KEYSTORE_B64` + `CI_KEYSTORE_PASSWORD`
+secrets so builds install over each other; without them, CI falls back to a
+throwaway keystore. `android/key.properties` is written at build time and is
+git-ignored.
+
+**Note on SHA-256:** this repo uses Git's SHA-256 object format, which
+`actions/checkout` can't fetch by commit SHA. Every workflow clones by ref name
+(`git init --object-format=sha256` + `git fetch origin $GITHUB_REF`) instead.
 
 **Secrets** (never committed): signing keystore, key.properties, Apple
 certificates/provisioning, any map/geocoding API keys — injected via GitHub

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/rebornlokii/waypoint/tree/main/docs
+    about: Architecture, mapping decisions, roadmap, and risks.
+  - name: Contributing
+    url: https://github.com/rebornlokii/waypoint/blob/main/CONTRIBUTING.md
+    about: How to set up, build, and contribute to WAYPOINT.

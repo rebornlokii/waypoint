@@ -1,0 +1,139 @@
+name: PR Build
+
+on:
+  pull_request:
+    branches:
+      - main
+    # Docs-only changes can't break the build or need testing. Workflow changes
+    # are deliberately not ignored so edits to this file are exercised.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "assets/**"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Analyze, Test & APK
+    runs-on: ubuntu-latest
+
+    steps:
+      # SHA-256 repo: actions/checkout fetches by commit SHA, which GitHub
+      # rejects ("couldn't find remote ref"). Clone by ref name instead.
+      - name: Checkout (SHA-256 safe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Compute PR version
+        id: version
+        run: |
+          BASE="$(grep '^version:' pubspec.yaml | head -1 | sed 's/version:[[:space:]]*//')"
+          NAME="${BASE%%+*}"
+          CODE="${BASE##*+}"
+          [ "$CODE" = "$BASE" ] && CODE=1
+          PR_NUMBER="${{ github.event.pull_request.number || 'manual' }}"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          echo "name=${NAME}-pr.${PR_NUMBER}.${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "short-sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test --reporter expanded
+
+      # Shared CI keystore from secrets so builds install over each other. Forks
+      # get no secrets, so those fall back to a throwaway keystore.
+      - name: Set up CI keystore
+        env:
+          CI_KEYSTORE_B64: ${{ secrets.CI_KEYSTORE_B64 }}
+          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$CI_KEYSTORE_B64" ] && [ -n "$CI_KEYSTORE_PASSWORD" ]; then
+            KEYSTORE_PASSWORD="$CI_KEYSTORE_PASSWORD"
+            printf '%s' "$CI_KEYSTORE_B64" | base64 -d > android/app/waypoint-ci.jks
+          else
+            KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+            keytool -genkey -v -keystore android/app/waypoint-ci.jks -alias waypoint-ci-key -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -dname "CN=WAYPOINT CI Throwaway, OU=Dev, O=WAYPOINT, L=World, S=World, C=US"
+          fi
+          {
+            echo "storeFile=waypoint-ci.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=waypoint-ci-key"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > android/key.properties
+
+      - name: Build PR release APK
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          MAP_STYLE_URL: ${{ vars.MAP_STYLE_URL }}
+        run: >
+          flutter build apk --release
+          --dart-define=GOOGLE_MAPS_API_KEY="${GOOGLE_MAPS_API_KEY}"
+          --dart-define=MAP_STYLE_URL="${MAP_STYLE_URL}"
+          --build-name=${{ steps.version.outputs.name }}
+          --build-number=${{ steps.version.outputs.code }}
+
+      - name: Verify and rename APK
+        run: |
+          BUILD_TOOLS_VERSION="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir -p pr-apks
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "pr-apks/WAYPOINT-${{ steps.version.outputs.name }}.apk"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose \
+            "pr-apks/WAYPOINT-${{ steps.version.outputs.name }}.apk"
+
+      - name: Upload PR APK artifact
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: WAYPOINT-pr-${{ steps.version.outputs.short-sha }}
+          path: pr-apks/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Summarize how to install
+        run: |
+          {
+            echo "## Test APK"
+            echo
+            echo "Version \`${{ steps.version.outputs.name }}\` built from \`${{ steps.version.outputs.short-sha }}\`."
+            echo
+            echo "Download it from the run artifacts (below), unzip, and install"
+            echo "the APK on Android 6+ (arm64 / armv7)."
+            echo
+            echo "Artifacts expire after 14 days. Builds from forks are signed with a throwaway key, so"
+            echo "uninstall the existing app first if the installer complains about the signature."
+          } >> "$GITHUB_STEP_SUMMARY"
