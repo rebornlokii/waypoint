@@ -45,3 +45,17 @@ class MapModeNotifier extends Notifier<MapMode> {
 final mapModeProvider = NotifierProvider<MapModeNotifier, MapMode>(
   MapModeNotifier.new,
 );
+
+/// Whether the photorealistic engine is currently showing Street View.
+class StreetViewOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  bool get open => state;
+
+  set open(bool value) => state = value;
+}
+
+final isStreetViewOpenProvider = NotifierProvider<StreetViewOpenNotifier, bool>(
+  StreetViewOpenNotifier.new,
+);

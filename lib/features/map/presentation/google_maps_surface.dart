@@ -60,6 +60,10 @@ class _GoogleMapsSurfaceState extends ConsumerState<GoogleMapsSurface> {
       case 'cameraChanged':
       case 'markerClicked':
         _engine?.handleEvent(event, payload.cast<String, dynamic>());
+      case 'streetViewOpened':
+        ref.read(isStreetViewOpenProvider.notifier).open = true;
+      case 'streetViewClosed':
+        ref.read(isStreetViewOpenProvider.notifier).open = false;
       default:
         break;
     }

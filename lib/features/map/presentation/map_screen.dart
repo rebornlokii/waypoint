@@ -5,7 +5,10 @@ import 'package:maplibre/maplibre.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:waypoint/core/config/app_config.dart';
 import 'package:waypoint/core/theme/app_theme.dart';
+import 'package:waypoint/features/location/application/location_providers.dart';
+import 'package:waypoint/features/location/data/location_service.dart';
 import 'package:waypoint/features/map/application/map_providers.dart';
+import 'package:waypoint/features/map/data/google_maps_web_engine.dart';
 import 'package:waypoint/features/map/data/maplibre_map_engine.dart';
 import 'package:waypoint/features/map/domain/map_engine.dart';
 import 'package:waypoint/features/map/domain/map_mode.dart';
@@ -65,12 +68,12 @@ class MapScreen extends ConsumerWidget {
               ),
             ),
 
-          // Recenter / animate control (only when the engine is ready).
+          // Map controls (only when the engine is ready).
           if (engine != null)
             Positioned(
               right: AppSpacing.md,
               bottom: AppSpacing.lg,
-              child: _RecenterButton(engine: engine),
+              child: _MapControls(engine: engine),
             ),
         ],
       ),
@@ -84,10 +87,22 @@ class _MapLibreSurface extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Default to the bundled WAYPOINT vector style (custom palette + 3D
+    // buildings); allow an external style URL override via --dart-define.
+    final options = AppConfig.mapStyleUrl.isNotEmpty
+        ? const MapOptions(style: MapStyle.url(AppConfig.mapStyleUrl))
+        : const MapOptions(
+            style: MapStyle.asset('assets/map/waypoint_style.json'),
+            initCamera: CameraUpdate.position(
+              center: Geographic(lon: -74.006, lat: 40.7128),
+              zoom: 15.5,
+              pitch: 55,
+              bearing: -20,
+            ),
+          );
+
     return MapLibreMap(
-      options: AppConfig.mapStyleUrl.isEmpty
-          ? const MapOptions()
-          : const MapOptions(style: MapStyle.url(AppConfig.mapStyleUrl)),
+      options: options,
       onMapCreated: (controller) {
         ref.read(mapEngineProvider.notifier).engine = MapLibreMapEngine(
           controller,
@@ -177,6 +192,101 @@ class _ModeToggle extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The stacked map controls (bottom-right): Street View, my location, recenter.
+class _MapControls extends ConsumerWidget {
+  const _MapControls({required this.engine});
+
+  final MapEngine engine;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final streetView = engine is StreetViewSupport
+        ? engine as StreetViewSupport
+        : null;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        if (streetView != null) ...<Widget>[
+          _StreetViewButton(engine: engine, streetView: streetView),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        _MyLocationButton(engine: engine),
+        const SizedBox(height: AppSpacing.sm),
+        _RecenterButton(engine: engine),
+      ],
+    );
+  }
+}
+
+class _MyLocationButton extends ConsumerWidget {
+  const _MyLocationButton({required this.engine});
+
+  final MapEngine engine;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messenger = ScaffoldMessenger.of(context);
+    return FloatingActionButton(
+      heroTag: 'my_location',
+      backgroundColor: AppColors.accent,
+      foregroundColor: AppColors.ink,
+      tooltip: 'Go to my location',
+      onPressed: () => unawaited(_goToMyLocation(ref, messenger)),
+      child: const Icon(Icons.my_location),
+    );
+  }
+
+  Future<void> _goToMyLocation(
+    WidgetRef ref,
+    ScaffoldMessengerState messenger,
+  ) async {
+    try {
+      final position = await ref
+          .read(locationServiceProvider)
+          .currentPosition();
+      await engine.animateCamera(
+        CameraTarget(center: position, zoom: 16, pitch: 55),
+      );
+    } on LocationServiceDisabled {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Location service is turned off.')),
+      );
+    } on LocationPermissionDenied {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Location permission was denied.')),
+      );
+    }
+  }
+}
+
+class _StreetViewButton extends ConsumerWidget {
+  const _StreetViewButton({required this.engine, required this.streetView});
+
+  final MapEngine engine;
+  final StreetViewSupport streetView;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(isStreetViewOpenProvider);
+    return FloatingActionButton(
+      heroTag: 'street_view',
+      backgroundColor: open ? AppColors.ink : AppColors.primary,
+      foregroundColor: Colors.white,
+      tooltip: open ? 'Exit Street View' : 'Street View',
+      onPressed: () {
+        if (open) {
+          unawaited(streetView.closeStreetView());
+        } else {
+          unawaited(streetView.openStreetView(engine.camera.center));
+        }
+      },
+      child: Icon(open ? Icons.close : Icons.streetview),
     );
   }
 }

@@ -23,6 +23,13 @@ establishes the foundation; feature work follows.
 - 2D layers toggle scaffolding; wire custom info overlays/markers.
 - Performance budget & golden tests for style.
 
+### Done in Phase 0/1 so far
+- [x] Custom WAYPOINT vector style (`assets/map/waypoint_style.json`) with 3D
+      buildings, on OpenFreeMap keyless tiles; 3D tilt default.
+- [x] "Go to my location" control (geolocator) with permission handling.
+- [x] Street View toggle wired to `StreetViewSupport` (photorealistic mode).
+- [x] Location + internet permissions (Android manifest, iOS Info.plist).
+
 ## Phase 2 — Discovery
 
 - Search (open geocoder, cached) with graceful offline behavior.
