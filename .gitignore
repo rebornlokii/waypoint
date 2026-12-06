@@ -1,0 +1,35 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+# NOTE: pubspec.lock IS committed — WAYPOINT is an application (reproducible builds).
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.fvm/
+
+# Secrets / local config — NEVER commit
+.env
+*.env
+!*.env.example
+key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+config/local.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated
+*.g.dart
+*.freezed.dart
+*.gr.dart

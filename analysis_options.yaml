@@ -1,0 +1,27 @@
+# WAYPOINT uses very_good_analysis as the strict baseline, with a couple of
+# project-specific tweaks. CI enforces `dart format` + `flutter analyze`.
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "**/*.gr.dart"
+    - build/**
+    - android/**
+    - ios/**
+  language:
+    strict-casts: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    # Keep public API documented where it matters, but don't force docs on
+    # every private helper.
+    public_member_api_docs: false
+    lines_longer_than_80_chars: false
+    avoid_print: true
+    prefer_single_quotes: true
+    sort_pub_dependencies: false
+    # Fires on standard `const ClassName({super.key})` constructors — noise here.
+    unnecessary_type_name_in_constructor: false

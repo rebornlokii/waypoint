@@ -1,0 +1,36 @@
+name: Build iOS
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build iOS (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: flutter build ios --release --no-codesign --dart-define=MAP_STYLE_URL=${{ vars.MAP_STYLE_URL }}
+
+      - name: Upload unsigned app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: waypoint-ios-app
+          path: build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+
+      # For signed release builds, add your Apple certificate + provisioning
+      # profile as GitHub secrets and replace --no-codesign with a signed build.
