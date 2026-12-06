@@ -22,7 +22,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release must boot on a real emulator before anything is published.
+  smoke:
+    name: Smoke test (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # SHA-256 repo: actions/checkout fetches by commit SHA, which GitHub
+      # rejects ("couldn't find remote ref"). Clone by ref name instead.
+      - name: Checkout (SHA-256 safe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run smoke test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: waypoint
+          disk-size: 4G
+          heap-size: 512M
+          emulator-options: -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: flutter test integration_test/smoke_test.dart -d emulator-5554 --reporter expanded
+
   build-and-release:
+    needs: smoke
     runs-on: ubuntu-latest
 
     steps:

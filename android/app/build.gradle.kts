@@ -19,7 +19,8 @@ if (hasKeystore) {
 
 android {
     namespace = "com.waypoint.waypoint"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android requires compileSdk 37+.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
